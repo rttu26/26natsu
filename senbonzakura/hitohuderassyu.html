@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>一筆書きラッシュ！スマホ版</title>
+<title>一筆書きラッシュ！ステージ満載版</title>
 <style>
   body {
     font-family: sans-serif;
@@ -16,7 +16,6 @@
     background-color: #1e293b;
     user-select: none;
   }
-  /* スマホの本体フレーム */
   .smartphone {
     position: relative;
     width: 320px;
@@ -29,7 +28,6 @@
     flex-direction: column;
     align-items: center;
   }
-  /* スマホの横の音量ボタン */
   .volume-buttons {
     position: absolute;
     left: -18px;
@@ -48,18 +46,7 @@
   }
   .vol-btn:active { background-color: #94a3b8; }
 
-  h1 { color: #f8fafc; font-size: 20px; margin: 5px 0 15px 0; text-align: center; }
-  
-  .settings {
-    margin-bottom: 10px;
-    color: #cbd5e1;
-    font-size: 14px;
-  }
-  select {
-    padding: 4px;
-    border-radius: 4px;
-    font-size: 14px;
-  }
+  h1 { color: #f8fafc; font-size: 18px; margin: 5px 0 15px 0; text-align: center; }
 
   .info {
     display: flex;
@@ -85,9 +72,13 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 20px;
+    font-size: 18px;
     font-weight: bold;
     cursor: pointer;
+  }
+  .cell.wall {
+    background-color: #334155;
+    cursor: default;
   }
   .cell.visited {
     background-color: #3b82f6;
@@ -95,6 +86,11 @@
   }
   .cell.start {
     border: 3px solid #ef4444;
+    color: #ef4444;
+  }
+  .cell.goal {
+    border: 3px solid #10b981;
+    color: #10b981;
   }
   button.start-btn {
     margin-top: 15px;
@@ -118,22 +114,12 @@
 <body>
 
   <div class="smartphone">
-    <!-- スマホの横の音量ボタン（上：音量アップ、下：音量ダウン） -->
     <div class="volume-buttons">
-      <button class="vol-btn" onclick="changeVolume(0.1)" title="音量を上げる"></button>
-      <button class="vol-btn" onclick="changeVolume(-0.1)" title="音量を下げる"></button>
+      <button class="vol-btn" onclick="changeVolume(0.1)"></button>
+      <button class="vol-btn" onclick="changeVolume(-0.1)"></button>
     </div>
 
     <h1>一筆書きラッシュ</h1>
-
-    <div class="settings">
-      難易度: 
-      <select id="difficulty" onchange="changeDifficulty()">
-        <option value="easy">かんたん (3x3)</option>
-        <option value="normal" selected>ふつう (4x4)</option>
-        <option value="hard">むずかしい (5x5)</option>
-      </select>
-    </div>
 
     <div class="info">
       <div>スコア: <span id="score">0</span></div>
@@ -147,42 +133,69 @@
   </div>
 
 <script>
-  let size = 4; // デフォルトはふつう(4x4)
-  let currentStage = [];
+  // ステージのリスト (0=道, 1=壁, S=スタート, G=ゴール)
+  // ランダムに選ばれるステージたち
+  const stageTemplates = [
+    {
+      grid: [
+        [2, 0, 0],
+        [0, 1, 0],
+        [0, 0, 3]
+      ]
+    },
+    {
+      grid: [
+        [2, 0, 0, 0],
+        [0, 1, 1, 0],
+        [0, 0, 0, 3]
+      ]
+    },
+    {
+      grid: [
+        [2, 0, 1, 0],
+        [0, 0, 0, 0],
+        [0, 1, 0, 3]
+      ]
+    },
+    {
+      grid: [
+        [2, 0, 0, 0],
+        [0, 0, 1, 0],
+        [0, 0, 0, 0],
+        [0, 3, 0, 0]
+      ]
+    }
+  ];
+
+  let currentGrid = [];
+  let startPos = null;
+  let goalPos = null;
   let path = [];
   let isDrawing = false;
   let score = 0;
   let timeLeft = 60;
   let timer;
   let totalWalkable = 0;
-  let volume = 0.5; // 音量 (0.0 〜 1.0)
+  let volume = 0.5;
 
   const boardEl = document.getElementById('board');
   const scoreEl = document.getElementById('score');
   const timeEl = document.getElementById('time');
-  const diffSelect = document.getElementById('difficulty');
   const volLevelEl = document.getElementById('vol-level');
 
-  // Web Audio API を使った効果音
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
 
   function playTone(freq, type, duration) {
     if (volume <= 0) return;
-    if (audioCtx.state === 'suspended') {
-      audioCtx.resume();
-    }
+    if (audioCtx.state === 'suspended') { audioCtx.resume(); }
     const osc = audioCtx.createOscillator();
     const gain = audioCtx.createGain();
-    
     osc.type = type;
     osc.frequency.value = freq;
-    
     gain.gain.setValueAtTime(volume * 0.1, audioCtx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
-    
     osc.connect(gain);
     gain.connect(audioCtx.destination);
-    
     osc.start();
     osc.stop(audioCtx.currentTime + duration);
   }
@@ -190,15 +203,7 @@
   function changeVolume(amount) {
     volume = Math.max(0, Math.min(1, volume + amount));
     volLevelEl.textContent = Math.round(volume * 100) + '%';
-    playTone(440, 'sine', 0.1); // 音量変更時に音を鳴らして確認する
-  }
-
-  function changeDifficulty() {
-    const val = diffSelect.value;
-    if (val === 'easy') size = 3;
-    else if (val === 'normal') size = 4;
-    else if (val === 'hard') size = 5;
-    startGame();
+    playTone(440, 'sine', 0.1);
   }
 
   function startGame() {
@@ -208,7 +213,7 @@
     timeEl.textContent = timeLeft;
     clearInterval(timer);
     
-    loadNewStage();
+    loadRandomStage();
 
     timer = setInterval(() => {
       timeLeft--;
@@ -221,24 +226,40 @@
     }, 1000);
   }
 
-  // 壁をなくした正方形のマス目を作成
-  function loadNewStage() {
+  function loadRandomStage() {
     path = [];
-    totalWalkable = size * size;
-    boardEl.style.gridTemplateColumns = `repeat(${size}, 50px)`;
+    totalWalkable = 0;
+
+    // ランダムにステージを選ぶ
+    const template = stageTemplates[Math.floor(Math.random() * stageTemplates.length)];
+    currentGrid = template.grid;
+
+    const rows = currentGrid.length;
+    const cols = currentGrid[0].length;
+    boardEl.style.gridTemplateColumns = `repeat(${cols}, 50px)`;
     boardEl.innerHTML = '';
 
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
         const cell = document.createElement('div');
         cell.classList.add('cell');
         cell.dataset.r = r;
         cell.dataset.c = c;
 
-        // 左上のマス(0,0)をスタート地点にする
-        if (r === 0 && c === 0) {
-          cell.classList.add('start');
-          cell.textContent = 'S';
+        const val = currentGrid[r][c];
+        if (val === 1) {
+          cell.classList.add('wall');
+        } else {
+          totalWalkable++;
+          if (val === 2) {
+            cell.classList.add('start');
+            cell.textContent = 'S';
+            startPos = { r, c };
+          } else if (val === 3) {
+            cell.classList.add('goal');
+            cell.textContent = 'G';
+            goalPos = { r, c };
+          }
         }
         boardEl.appendChild(cell);
       }
@@ -253,7 +274,8 @@
     const r = parseInt(cell.dataset.r);
     const c = parseInt(cell.dataset.c);
 
-    if (r === 0 && c === 0) {
+    // スタート地点からのみ開始できる
+    if (r === startPos.r && c === startPos.c) {
       isDrawing = true;
       resetPath();
       addToPath(r, c, cell);
@@ -264,7 +286,7 @@
     if (!isDrawing || timeLeft <= 0) return;
     const target = document.elementFromPoint(e.clientX, e.clientY);
     const cell = target ? target.closest('.cell') : null;
-    if (!cell) return;
+    if (!cell || cell.classList.contains('wall')) return;
 
     const r = parseInt(cell.dataset.r);
     const c = parseInt(cell.dataset.c);
@@ -285,7 +307,7 @@
 
     if (isAdjacent && !alreadyVisited) {
       addToPath(r, c, cell);
-      playTone(523.25, 'sine', 0.08); // ドの音
+      playTone(523.25, 'sine', 0.08);
       checkClear();
     }
   });
@@ -296,21 +318,29 @@
 
   function addToPath(r, c, cell) {
     path.push({ r, c });
-    cell.classList.add('visited');
+    if (!(r === startPos.r && c === startPos.c) && !(r === goalPos.r && c === goalPos.c)) {
+      cell.classList.add('visited');
+    }
   }
 
   function resetPath() {
     path = [];
-    document.querySelectorAll('.cell').forEach(c => c.classList.remove('visited'));
+    document.querySelectorAll('.cell').forEach(c => {
+      if (!c.classList.contains('start') && !c.classList.contains('goal') && !c.classList.contains('wall')) {
+        c.classList.remove('visited');
+      }
+    });
   }
 
   function checkClear() {
-    if (path.length === totalWalkable) {
+    const last = path[path.length - 1];
+    // すべての道を通って、かつ最後にゴールに到達したか
+    if (path.length === totalWalkable && last.r === goalPos.r && last.c === goalPos.c) {
       isDrawing = false;
       score += 100;
       scoreEl.textContent = score;
-      playTone(659.25, 'triangle', 0.2); // クリア音
-      setTimeout(loadNewStage, 300);
+      playTone(659.25, 'triangle', 0.2);
+      setTimeout(loadRandomStage, 400);
     }
   }
 </script>
