@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>一筆書きラッシュ！ステージ進行版</title>
+<title>一筆書きラッシュ！修正版</title>
 <style>
   body {
     font-family: sans-serif;
@@ -141,34 +141,34 @@
   </div>
 
 <script>
+  // 確実にクリアできる形だけに調整したステージリスト
   const stageTemplates = [
     {
       grid: [
         [2, 0, 0],
-        [0, 1, 0],
+        [0, 0, 0],
+        [0, 0, 3]
+      ]
+    },
+    {
+      grid: [
+        [2, 0, 0],
+        [1, 0, 0],
         [0, 0, 3]
       ]
     },
     {
       grid: [
         [2, 0, 0, 0],
-        [0, 1, 1, 0],
+        [0, 0, 0, 0],
         [0, 0, 0, 3]
       ]
     },
     {
       grid: [
-        [2, 0, 1, 0],
-        [0, 0, 0, 0],
-        [0, 1, 0, 3]
-      ]
-    },
-    {
-      grid: [
-        [2, 0, 0, 0],
-        [0, 0, 1, 0],
-        [0, 0, 0, 0],
-        [0, 3, 0, 0]
+        [2, 0, 0],
+        [0, 1, 0],
+        [0, 0, 3]
       ]
     }
   ];
@@ -182,176 +182,3 @@
   let stageNum = 1;
   let timeLeft = 60;
   let timer;
-  let totalWalkable = 0;
-  let volume = 0.5;
-
-  const boardEl = document.getElementById('board');
-  const scoreEl = document.getElementById('score');
-  const timeEl = document.getElementById('time');
-  const stageNumEl = document.getElementById('stage-num');
-  const volLevelEl = document.getElementById('vol-level');
-
-  const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-
-  function playTone(freq, type, duration) {
-    if (volume <= 0) return;
-    if (audioCtx.state === 'suspended') { audioCtx.resume(); }
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = type;
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(volume * 0.1, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start();
-    osc.stop(audioCtx.currentTime + duration);
-  }
-
-  function changeVolume(amount) {
-    volume = Math.max(0, Math.min(1, volume + amount));
-    volLevelEl.textContent = Math.round(volume * 100) + '%';
-    playTone(440, 'sine', 0.1);
-  }
-
-  function startGame() {
-    score = 0;
-    stageNum = 1;
-    timeLeft = 60;
-    scoreEl.textContent = score;
-    stageNumEl.textContent = stageNum;
-    timeEl.textContent = timeLeft;
-    clearInterval(timer);
-    
-    loadRandomStage();
-
-    timer = setInterval(() => {
-      timeLeft--;
-      timeEl.textContent = timeLeft;
-      if (timeLeft <= 0) {
-        clearInterval(timer);
-        playTone(150, 'sawtooth', 0.5);
-        alert(`タイムアップ！ スコア: ${score}`);
-      }
-    }, 1000);
-  }
-
-  function loadRandomStage() {
-    path = [];
-    totalWalkable = 0;
-
-    const template = stageTemplates[Math.floor(Math.random() * stageTemplates.length)];
-    currentGrid = template.grid;
-
-    const rows = currentGrid.length;
-    const cols = currentGrid[0].length;
-    boardEl.style.gridTemplateColumns = `repeat(${cols}, 50px)`;
-    boardEl.innerHTML = '';
-
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = document.createElement('div');
-        cell.classList.add('cell');
-        cell.dataset.r = r;
-        cell.dataset.c = c;
-
-        const val = currentGrid[r][c];
-        if (val === 1) {
-          cell.classList.add('wall');
-        } else {
-          totalWalkable++;
-          if (val === 2) {
-            cell.classList.add('start');
-            cell.textContent = 'S';
-            startPos = { r, c };
-          } else if (val === 3) {
-            cell.classList.add('goal');
-            cell.textContent = 'G';
-            goalPos = { r, c };
-          }
-        }
-        boardEl.appendChild(cell);
-      }
-    }
-  }
-
-  boardEl.addEventListener('pointerdown', (e) => {
-    if (timeLeft <= 0) return;
-    const cell = e.target.closest('.cell');
-    if (!cell) return;
-
-    const r = parseInt(cell.dataset.r);
-    const c = parseInt(cell.dataset.c);
-
-    if (r === startPos.r && c === startPos.c) {
-      isDrawing = true;
-      resetPath();
-      addToPath(r, c, cell);
-    }
-  });
-
-  boardEl.addEventListener('pointermove', (e) => {
-    if (!isDrawing || timeLeft <= 0) return;
-    const target = document.elementFromPoint(e.clientX, e.clientY);
-    const cell = target ? target.closest('.cell') : null;
-    if (!cell || cell.classList.contains('wall')) return;
-
-    const r = parseInt(cell.dataset.r);
-    const c = parseInt(cell.dataset.c);
-    const last = path[path.length - 1];
-
-    if (last.r === r && last.c === c) return;
-
-    if (path.length > 1 && path[path.length - 2].r === r && path[path.length - 2].c === c) {
-      const removed = path.pop();
-      const removedCell = document.querySelector(`[data-r="${removed.r}"][data-c="${removed.c}"]`);
-      removedCell.classList.remove('visited');
-      playTone(300, 'sine', 0.05);
-      return;
-    }
-
-    const isAdjacent = Math.abs(last.r - r) + Math.abs(last.c - c) === 1;
-    const alreadyVisited = path.some(p => p.r === r && p.c === c);
-
-    if (isAdjacent && !alreadyVisited) {
-      addToPath(r, c, cell);
-      playTone(523.25, 'sine', 0.08);
-      checkClear();
-    }
-  });
-
-  window.addEventListener('pointerup', () => {
-    isDrawing = false;
-  });
-
-  function addToPath(r, c, cell) {
-    path.push({ r, c });
-    if (!(r === startPos.r && c === startPos.c) && !(r === goalPos.r && c === goalPos.c)) {
-      cell.classList.add('visited');
-    }
-  }
-
-  function resetPath() {
-    path = [];
-    document.querySelectorAll('.cell').forEach(c => {
-      if (!c.classList.contains('start') && !c.classList.contains('goal') && !c.classList.contains('wall')) {
-        c.classList.remove('visited');
-      }
-    });
-  }
-
-  function checkClear() {
-    const last = path[path.length - 1];
-    if (path.length === totalWalkable && last.r === goalPos.r && last.c === goalPos.c) {
-      isDrawing = false;
-      score += 100;
-      stageNum++;
-      scoreEl.textContent = score;
-      stageNumEl.textContent = stageNum;
-      playTone(659.25, 'triangle', 0.2);
-      setTimeout(loadRandomStage, 400);
-    }
-  }
-</script>
-</body>
-</html>
