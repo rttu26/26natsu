@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>一筆書きラッシュ！ステージ満載版</title>
+<title>一筆書きラッシュ！ステージ進行版</title>
 <style>
   body {
     font-family: sans-serif;
@@ -46,7 +46,14 @@
   }
   .vol-btn:active { background-color: #94a3b8; }
 
-  h1 { color: #f8fafc; font-size: 18px; margin: 5px 0 15px 0; text-align: center; }
+  h1 { color: #f8fafc; font-size: 18px; margin: 5px 0 10px 0; text-align: center; }
+
+  .stage-title {
+    color: #38bdf8;
+    font-size: 16px;
+    font-weight: bold;
+    margin-bottom: 10px;
+  }
 
   .info {
     display: flex;
@@ -120,6 +127,7 @@
     </div>
 
     <h1>一筆書きラッシュ</h1>
+    <div class="stage-title">ステージ <span id="stage-num">1</span></div>
 
     <div class="info">
       <div>スコア: <span id="score">0</span></div>
@@ -133,8 +141,6 @@
   </div>
 
 <script>
-  // ステージのリスト (0=道, 1=壁, S=スタート, G=ゴール)
-  // ランダムに選ばれるステージたち
   const stageTemplates = [
     {
       grid: [
@@ -173,6 +179,7 @@
   let path = [];
   let isDrawing = false;
   let score = 0;
+  let stageNum = 1;
   let timeLeft = 60;
   let timer;
   let totalWalkable = 0;
@@ -181,6 +188,7 @@
   const boardEl = document.getElementById('board');
   const scoreEl = document.getElementById('score');
   const timeEl = document.getElementById('time');
+  const stageNumEl = document.getElementById('stage-num');
   const volLevelEl = document.getElementById('vol-level');
 
   const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -208,8 +216,10 @@
 
   function startGame() {
     score = 0;
+    stageNum = 1;
     timeLeft = 60;
     scoreEl.textContent = score;
+    stageNumEl.textContent = stageNum;
     timeEl.textContent = timeLeft;
     clearInterval(timer);
     
@@ -230,7 +240,6 @@
     path = [];
     totalWalkable = 0;
 
-    // ランダムにステージを選ぶ
     const template = stageTemplates[Math.floor(Math.random() * stageTemplates.length)];
     currentGrid = template.grid;
 
@@ -274,7 +283,6 @@
     const r = parseInt(cell.dataset.r);
     const c = parseInt(cell.dataset.c);
 
-    // スタート地点からのみ開始できる
     if (r === startPos.r && c === startPos.c) {
       isDrawing = true;
       resetPath();
@@ -334,11 +342,12 @@
 
   function checkClear() {
     const last = path[path.length - 1];
-    // すべての道を通って、かつ最後にゴールに到達したか
     if (path.length === totalWalkable && last.r === goalPos.r && last.c === goalPos.c) {
       isDrawing = false;
       score += 100;
+      stageNum++;
       scoreEl.textContent = score;
+      stageNumEl.textContent = stageNum;
       playTone(659.25, 'triangle', 0.2);
       setTimeout(loadRandomStage, 400);
     }
